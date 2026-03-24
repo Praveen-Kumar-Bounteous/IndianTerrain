@@ -5,9 +5,192 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "../generated/prisma"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+enum Role {
+  BUYER
+  SELLER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  FAILED
+}
+
+// USER
+model User {
+  id        String   @id @default(uuid())
+  firstName String
+  lastName  String
+  email     String   @unique
+  phone     String?  @unique
+  password  String
+  role      Role     @default(BUYER)
+  refreshToken String?  @db.Text
+
+  address   Address?
+  products  Product[] @relation("SellerProducts")
+  orders    Order[]
+  cart      Cart?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ADDRESS
+model Address {
+  id      String @id @default(uuid())
+  street  String
+  city    String
+  state   String
+  zip     String
+  country String
+
+  userId  String @unique
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// CATEGORY (Shop by Category)
+model Category {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  imageUrl  String  
+
+  products  Product[] @relation("ProductCategories")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// PRODUCT
+model Product {
+  id          String   @id @default(uuid())
+  title       String
+  description String
+  price       Float
+
+  sizes       String[]   
+  colors      String[]
+
+  isActive    Boolean @default(true)
+
+  sellerId    String?
+  seller      User?    @relation("SellerProducts", fields: [sellerId], references: [id])
+
+  categories  Category[] @relation("ProductCategories")
+  images      ProductImage[]
+
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// PRODUCT IMAGES (PDP)
+model ProductImage {
+  id        String  @id @default(uuid())
+  url       String
+  isPrimary Boolean @default(false)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+// CART
+model Cart {
+  id        String     @id @default(uuid())
+  userId    String     @unique
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  items     CartItem[]
+
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+// CART ITEM
+model CartItem {
+  id        String   @id @default(uuid())
+
+  cartId    String
+  productId String
+
+  quantity  Int      @default(1)
+
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, productId]) //Problem it solves: Same product multiple rows when increase qty
+}
+
+// ORDER
+model Order {
+  id              String         @id @default(uuid())
+
+  userId          String
+  user            User           @relation(fields: [userId], references: [id])
+
+  items           OrderItem[]
+
+  totalAmount     Float
+  status          OrderStatus    @default(PENDING)
+  paymentStatus   PaymentStatus  @default(UNPAID)
+
+  paymentId       String?        @unique
+
+  shippingAddress Json
+
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+// ORDER ITEM
+model OrderItem {
+  id        String  @id @default(uuid())
+
+  orderId   String
+  productId String
+
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id])
+
+  name      String  
+  price     Float   
+  quantity  Int
+
+  @@index([orderId])
+}
+
+// PROMO CODE
+model PromoCode {
+  id         String   @id @default(uuid())
+  code       String   @unique
+  discount   Float
+  expiryDate DateTime
+
+  isActive   Boolean  @default(true)
+
+  usageLimit Int?
+  usedCount  Int      @default(0)
+
+  createdAt  DateTime @default(now())
 }
